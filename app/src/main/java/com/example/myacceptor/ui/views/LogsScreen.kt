@@ -1,7 +1,5 @@
 package com.example.myacceptor.ui.views
 
-import androidx.compose.ui.unit.dp
-
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,48 +9,33 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.navigation.NavHostController
+import androidx.compose.ui.unit.dp
 import com.example.myacceptor.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogViewerScreen(
     context: Context,
-    defaultSearch: String =""
+    defaultSearch: String = ""
 ) {
     var logs by remember {
-        mutableStateOf(
-            AppLogger.readLogs(context)
-        )
+        mutableStateOf(AppLogger.readLogs(context))
     }
 
     var searchText by remember {
         mutableStateOf(defaultSearch)
     }
 
-    val filteredLogs = remember(
-        logs,
-        searchText
-    ) {
-
+    val parsedLogs = remember(logs, searchText) {
         logs.lines()
-            .filter {
-                it.isNotBlank()
-            }
-            .filter {
-                it.contains(
-                    searchText,
-                    ignoreCase = true
-                )
-            }
+            .filter { it.isNotBlank() }
+            .filter { it.contains(searchText, ignoreCase = true) }
+            .reversed() // Show newest logs first
     }
 
     Scaffold(
@@ -63,17 +46,26 @@ fun LogViewerScreen(
                 title = {
                     Column {
                         Text(
-                            "Logs",
-                            fontWeight =
-                                FontWeight.Bold
+                            "Activity Logs",
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "${filteredLogs.size} entries",
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .bodySmall
+                            "${parsedLogs.size} events recorded (newest first)",
+                            style = MaterialTheme.typography.bodySmall
                         )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        logs = AppLogger.readLogs(context)
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                    }
+                    IconButton(onClick = {
+                        AppLogger.clearLogs(context)
+                        logs = ""
+                    }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Clear")
                     }
                 }
             )
@@ -83,169 +75,65 @@ fun LogViewerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-
             OutlinedTextField(
-
                 value = searchText,
-
-                onValueChange = {
-                    searchText = it
-                },
-
-                modifier =
-                    Modifier.fillMaxWidth(),
-
-                placeholder = {
-                    Text("Search logs...")
-                },
-
+                onValueChange = { searchText = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Filter logs (e.g. Accepted, Filter, Error)...") },
                 leadingIcon = {
-
-                    Icon(
-                        Icons.Default.Search,
-                        null
-                    )
+                    Icon(Icons.Default.Search, contentDescription = null)
                 },
-
                 singleLine = true
             )
 
-            Spacer(
-                modifier =
-                    Modifier.height(12.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth(),
-
-                horizontalArrangement =
-                    Arrangement.spacedBy(8.dp)
-            ) {
-
-                FilledTonalButton(
-                    onClick = {
-
-                        logs =
-                            AppLogger.readLogs(
-                                context
-                            )
-                    }
-                ) {
-
-                    Icon(
-                        Icons.Default.Refresh,
-                        null
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(4.dp)
-                    )
-
-                    Text("Refresh")
-                }
-
-                Button(
-                    onClick = {
-
-                        AppLogger.clearLogs(
-                            context
-                        )
-
-                        logs = ""
-                    }
-                ) {
-
-                    Icon(
-                        Icons.Default.Delete,
-                        null
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(4.dp)
-                    )
-
-                    Text("Clear")
-                }
-            }
-
-            Spacer(
-                modifier =
-                    Modifier.height(12.dp)
-            )
-
-            if (
-                filteredLogs.isEmpty()
-            ) {
-
+            if (parsedLogs.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize(),
-
-                    contentAlignment =
-                        Alignment.Center
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-
                     Text(
-                        "No logs found"
+                        if (logs.isBlank()) "No activity logged yet.\nAccepted rides will appear here." else "No matching logs found",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
             } else {
-
                 LazyColumn(
-                    verticalArrangement =
-                        Arrangement.spacedBy(
-                            8.dp
-                        )
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    itemsIndexed(parsedLogs) { _, logLine ->
+                        val isAccepted = logLine.contains("[Accepted]", ignoreCase = true)
+                        val isFilter = logLine.contains("[Filter]", ignoreCase = true)
+                        val isError = logLine.contains("[Error]", ignoreCase = true)
 
-                    itemsIndexed(
-                        filteredLogs
-                    ) { index, log ->
+                        val cardColors = when {
+                            isAccepted -> CardDefaults.cardColors(
+                                containerColor = Color(0xFFE8F5E9),
+                                contentColor = Color(0xFF1B5E20)
+                            )
+                            isFilter -> CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFF3E0),
+                                contentColor = Color(0xFFE65100)
+                            )
+                            isError -> CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            else -> CardDefaults.cardColors()
+                        }
 
                         Card(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = cardColors
                         ) {
-
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            12.dp
-                                        )
-                            ) {
-
-                                Text(
-                                    "#${index + 1}",
-                                    style =
-                                        MaterialTheme
-                                            .typography
-                                            .labelMedium
-                                )
-
-                                Spacer(
-                                    modifier =
-                                        Modifier.height(
-                                            4.dp
-                                        )
-                                )
-
-                                Text(
-                                    text = log,
-                                    style =
-                                        MaterialTheme
-                                            .typography
-                                            .bodyMedium
-                                )
-                            }
+                            Text(
+                                text = logLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                     }
                 }

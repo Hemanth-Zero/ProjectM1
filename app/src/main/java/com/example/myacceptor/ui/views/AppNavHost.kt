@@ -4,7 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -17,7 +16,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 
 sealed class Screen(
     val route: String,
@@ -141,7 +139,7 @@ fun BottomNavigationBar(
                             Screen.Fare ->
                                 Icons.Default.Tune
                             Screen.Logs ->
-                                Icons.Default.List
+                                Icons.AutoMirrored.Filled.List
                             Screen.More ->
                                 Icons.Default.Menu
 

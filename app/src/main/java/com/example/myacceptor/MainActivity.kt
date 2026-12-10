@@ -1,99 +1,79 @@
 package com.example.myacceptor
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.ComponentName
-import android.content.Intent
-import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.content.ContextCompat
+import androidx.navigation.compose.rememberNavController
 import com.example.myacceptor.ui.theme.MyAcceptorTheme
 import com.example.myacceptor.ui.views.AppNavHost
 import com.example.myacceptor.ui.views.BottomNavigationBar
 
 class MainActivity : ComponentActivity() {
+
+    // Android 13+ requires a runtime grant before the service's status notification can be shown
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    companion object {
+        fun openAccessibilitySettings(context: Context) {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) requestNotificationPermissionIfNeeded()
         setContent {
-            if (!isAccessibilityEnabled()) {
-                openAccessibilitySettings()
-            }
             MyAcceptorTheme {
                 MainContainer()
             }
         }
     }
-    private fun openAccessibilitySettings() {
-        val intent = Intent(
-            Settings.ACTION_ACCESSIBILITY_SETTINGS
-        )
-        startActivity(intent)
-    }
-    private fun isAccessibilityEnabled(): Boolean {
 
-        val accessibilityManager =
-            getSystemService(ACCESSIBILITY_SERVICE)
-                    as AccessibilityManager
-
-        val enabledServices =
-            accessibilityManager
-                .getEnabledAccessibilityServiceList(
-                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK
-                )
-
-        for (service in enabledServices) {
-
-            val enabledService =
-                service.resolveInfo.serviceInfo
-
-            val componentName = ComponentName(
-                this,
-                ScreenReaderService::class.java
-            )
-
-            if (
-                enabledService.packageName ==
-                componentName.packageName &&
-                enabledService.name ==
-                componentName.className
-            ) {
-                return true
-            }
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-
-        return false
     }
 }
+
 @Composable
 fun MainContainer() {
-    val navController =
-        androidx.navigation.compose.rememberNavController()
+    val navController = rememberNavController()
 
-    androidx.compose.material3.Scaffold(
+    Scaffold(
         bottomBar = {
-            BottomNavigationBar(
-                navController
-            )
+            BottomNavigationBar(navController)
         }
     ) { padding ->
-        androidx.compose.foundation.layout.Box(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            AppNavHost(
-                navController
-            )
+            AppNavHost(navController)
         }
     }
 }

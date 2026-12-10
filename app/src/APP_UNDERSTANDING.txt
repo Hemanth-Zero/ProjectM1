@@ -1,0 +1,222 @@
+================================================================================
+MYACCEPTOR - APP UNDERSTANDING & ARCHITECTURAL OVERVIEW
+================================================================================
+Generated Date: 2026-10-17
+Project: MyAcceptor (Android Application)
+Package: com.example.myacceptor
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY & PROBLEM STATEMENT
+--------------------------------------------------------------------------------
+MyAcceptor is an automated ride/order acceptance and fare-filtering assistant 
+built for gig-economy drivers and delivery partners (e.g., Uber, Ola, Rapido, 
+Porter, Swiggy, Zomato, Namma Yatri, etc.).
+
+THE CORE PROBLEMS IT SOLVES:
+1. Distracted and Dangerous Driving:
+   Drivers must constantly look down at their phone screens while operating two-
+   wheelers, autos, or cars. Incoming trip requests appear for only 5 to 15 
+   seconds. Manually tapping to accept while driving through traffic is hazardous.
+   
+2. Missed Profitable Bookings ("Fastest Finger First"):
+   In competitive driver markets, incoming orders are shown simultaneously or 
+   passed along rapidly. Drivers who hesitate or are focused on driving lose high-
+   value rides to competing drivers.
+
+3. Low-Fare / Unprofitable Trips:
+   Accepting every ride blindly leads to fuel loss and lower hourly earnings 
+   (e.g., accepting ₹20-₹40 trips that require a long pickup distance). Drivers need 
+   to quickly filter out trips below their acceptable pricing threshold.
+
+4. Multi-App Fatigue:
+   Drivers juggle multiple ride-hailing and delivery apps at the same time. Having 
+   a background agent that continuously listens to target apps and auto-accepts 
+   valid bookings greatly reduces cognitive overload.
+
+
+--------------------------------------------------------------------------------
+2. HOW THE APPLICATION WORKS (END-TO-END FLOW)
+--------------------------------------------------------------------------------
+1. Permission Setup:
+   - On launch, MainActivity verifies if the Android Accessibility Service is 
+     enabled for ScreenReaderService.
+   - If not enabled, it redirects the user directly to Android's Accessibility 
+     Settings page.
+
+2. Configuration (User Controls):
+   - Whitelist Apps: The user chooses which driver apps to monitor (e.g., Rapido, 
+     Ola, Uber) from the installed applications list.
+   - Target Button: The user specifies the label of the accept button (e.g., "Roll", 
+     "Accept", "Book"). Default is "Roll".
+   - Fare Filter: The user can enable the fare filter and set a minimum fare (₹) 
+     using a slider or text input (e.g., minimum ₹150).
+   - Automation Switch: Master ON/OFF toggle in HomeScreen.
+
+3. Background Monitoring (ScreenReaderService):
+   - ScreenReaderService extends Android's AccessibilityService.
+   - It intercepts window changes (TYPE_WINDOW_CONTENT_CHANGED and 
+     TYPE_WINDOW_STATE_CHANGED) with a 200ms debounce cooldown.
+   - It ignores events if automation is OFF or if the active app's package name 
+     is not in the user's selected whitelist.
+
+4. Screen Scanning & Decision Engine:
+   - Iterative Depth-First Search (DFS) scans the active window's node hierarchy 
+     (rootInActiveWindow).
+   - Amount Extraction: Uses Regex "₹\s*(\d+(?:\.\d+)?)" on node text and content 
+     descriptions to locate the ride fare.
+   - Button Matching: Searches for the configured button name (or ancestors in case 
+     the clickable element wraps the text).
+   - Evaluation: If fare filtering is enabled, it checks:
+     `screenAmount > minAmount`
+     If the detected amount is less than or equal to the minimum, the offer is 
+     skipped.
+
+5. Execution & Audit:
+   - If conditions pass, it triggers ACTION_CLICK on the target node.
+   - Updates cumulative earnings (earn_amount) in SharedPreferences.
+   - Writes timestamped diagnostic logs to local internal storage (app_log.txt).
+   - Prepared for Text-To-Speech (TTS) voice announcements (e.g., "Booking Accepted").
+
+
+--------------------------------------------------------------------------------
+3. DETAILED CODEBASE MAP & RESPONSIBILITIES
+--------------------------------------------------------------------------------
+Source Root: app/src/main/java/com/example/myacceptor/
+
+* MainActivity.kt:
+  - Entry point.
+  - Checks if ScreenReaderService is active using AccessibilityManager.
+  - Boots Jetpack Compose UI inside MainContainer with BottomNavigationBar and 
+    AppNavHost.
+
+* ScreenReaderService.kt:
+  - Core automation engine (Android AccessibilityService).
+  - Handles lifecycle (onServiceConnected, onAccessibilityEvent, onInterrupt).
+  - Implements single-pass scanScreen() traversal to find fare and clickable node.
+  - Implements decision logic, click execution, earnings accumulation, and logging.
+  - Holds TextToSpeech initialization.
+
+* AutoClickHelper.kt:
+  - Standalone utility containing iterative DFS search and clickable ancestor 
+    traversal logic (findAndClickText).
+
+* AppSelectionManager.kt:
+  - Data access layer utilizing Android SharedPreferences ("app_prefs").
+  - Persists:
+    - app_on (Boolean): Master automation toggle.
+    - money_on (Boolean): Fare filter toggle.
+    - key_amount (Float): Minimum fare threshold.
+    - button_name (String): Target button text.
+    - selected_packages (Set<String>): Whitelisted app package names.
+    - earn_amount (Float): Total earnings from accepted rides.
+
+* AppLogger.kt:
+  - File-based logging utility writing to "app_log.txt" in app-internal storage.
+  - Format: "<TYPE> [HH:mm:ss] <MESSAGE>".
+  - Provides readLogs() and clearLogs() (which also resets earn_amount to 0).
+
+* UI Layer (Jetpack Compose / Material 3) under ui/views/:
+  - AppNavHost.kt:
+    - Sets up navigation graph: Home ("home"), Apps ("apps"), Fare Limit ("fare"), 
+      Logs ("logs"), More ("more").
+    - Bottom navigation bar with icons for Logs, Home, and More.
+  - HomeScreen.kt:
+    - Master automation switch.
+    - Quick button text input field.
+    - Dashboard metric cards: Apps Selected count, Fare Limit value, Total Earned.
+  - AppsScreen.kt:
+    - Lists all launchable installed apps on the device with icons and package names.
+    - Search bar for quick filtering.
+    - Toggle switches to add/remove apps from the automation watchlist.
+  - FareLimitScreen.kt:
+    - Fare filter master toggle.
+    - Interactive Slider (₹0 - ₹5000) and numeric TextField for fine control.
+    - Save button to persist minimum fare.
+  - LogsScreen.kt (LogViewerScreen):
+    - Real-time log inspector with entry count badge.
+    - Search field for filtering log messages.
+    - Refresh and Clear log buttons.
+  - MoreScreen.kt:
+    - Placeholder menu outlining future features (Export Logs, Theme Settings, 
+      Advanced Automation).
+  - DashboardCard.kt:
+    - Reusable card component for dashboard stats.
+  - AppSelectionSC.kt:
+    - Archived/commented earlier monolithic version of the UI preserved for 
+      reference.
+
+
+--------------------------------------------------------------------------------
+4. CURRENT CODE OBSERVATIONS & CRITICAL DETAILS
+--------------------------------------------------------------------------------
+When planning future building and enhancements, take note of the following:
+
+1. Random Click Filter (ScreenReaderService.kt line 70-71):
+   - Notice: `var rand = Random.nextInt(1,11)` and `if (clickableNode != null && rand % 3 != 0)`
+   - Effect: In current code, 1 out of every 3 valid bookings is intentionally 
+     skipped! This was likely added as a test or dummy simulation. In production, 
+     this causes dropped bookings and should be made configurable or removed.
+
+2. Currency Regex Restriction:
+   - Regex is `₹\s*(\d+(?:\.\d+)?)`.
+   - Some driver apps use "Rs.", "INR", or simply digits next to trip details. 
+     Expanding regex support will make it compatible with more apps and locales.
+
+3. "Click" vs "Swipe to Accept" (Gesture Support):
+   - Many driver apps (e.g., Uber, newer Rapido/Ola builds) require a swipe 
+     gesture (e.g. "Swipe to Accept") rather than a simple click action to prevent 
+     accidental touches.
+   - ScreenReaderService currently only triggers `performAction(ACTION_CLICK)`. 
+     Adding `dispatchGesture()` support with `GestureDescription` is essential 
+     for modern driver apps.
+
+4. Single Button Match:
+   - Currently, it only checks for one exact or substring button name.
+   - Real apps use varying labels: "ACCEPT", "Accept Order", "Accept Trip", 
+     "Confirm", etc.
+
+5. Strict Greater-Than Condition:
+   - In ScreenReaderService line 60: `if (screenAmount > minAmount)`
+   - Usually, drivers want to accept rides that are greater than OR equal to 
+     the limit (`screenAmount >= minAmount`).
+
+6. Background Resilience & Accessibility Service Kill:
+   - Android OS battery managers frequently kill background accessibility 
+     services. A foreground notification service or battery optimization 
+     exclusion prompt is recommended for long-running reliability.
+
+7. UI State Sync:
+   - Some UI screens read SharedPreferences using `remember { mutableStateOf(...) }` 
+     without reactive flows (Flow/StateFlow), which means external changes aren't 
+     instantly reflected without re-composition.
+
+
+--------------------------------------------------------------------------------
+5. RECOMMENDED FUTURE BUILDING ROADMAP
+--------------------------------------------------------------------------------
+Based on this analysis, the natural next features to build include:
+
+Phase A: Core Reliability & Logic Improvements
+- Remove or toggle the random click skip (`rand % 3 != 0`).
+- Fix threshold check to `>= minAmount`.
+- Multi-currency / multi-pattern fare parsing (₹, Rs, INR).
+- Multi-button keyword support (list of comma-separated button labels).
+
+Phase B: Advanced Automation & Gestures
+- Swipe gesture automation (`dispatchGesture`) for "Swipe to Accept" screens.
+- Distance & ₹/km rate calculation (e.g., calculate Fare / Total KM).
+- Maximum pickup distance filter (rejecting rides if pickup is > X km away).
+- Floating Overlay / Bubble (`SYSTEM_ALERT_WINDOW`) for quick toggling while 
+  driving inside other apps.
+
+Phase C: Persistence & Data Management
+- Migration from basic SharedPreferences to Jetpack DataStore or Room Database.
+- Structured trip history database (recording ride amount, timestamp, app name, 
+  status: Accepted / Rejected / Ignored).
+- Export logs as CSV/JSON or share via Intent.
+
+Phase D: Driver Safety & UX
+- Voice feedback / sound alerts on acceptance using Text-To-Speech (TTS) or 
+  custom audio chime.
+- Auto-relaunch or keep-alive watchdog to ensure the service remains alive.
+================================================================================
